@@ -1,0 +1,6 @@
+log/
+logs/
+build/
+install/
+*.log
+*.pyc

@@ -1,0 +1,139 @@
+<?xml version="1.0"?>
+<robot name="pipe_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="range_noise" default="0.003"/>
+  <xacro:arg name="wheel_mu" default="1.0"/>
+  <xacro:arg name="cam_size" default="320"/>
+  <xacro:arg name="camera" default="true"/>
+  <xacro:arg name="tof" default="true"/>
+  <xacro:arg name="tof_rate" default="20"/>
+  <xacro:property name="wr" value="0.018"/>
+
+  <xacro:macro name="inertia" params="m x y z">
+    <inertial><mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" iyy="${m*(x*x+z*z)/12}" izz="${m*(x*x+y*y)/12}"
+               ixy="0" ixz="0" iyz="0"/></inertial>
+  </xacro:macro>
+
+  <!-- base_link 原点在四轮轴心所在平面的中心 -->
+  <link name="base_link">
+    <visual><origin xyz="0 0 0.01"/><geometry><box size="0.08 0.044 0.025"/></geometry>
+      <material name="orange"><color rgba="0.9 0.5 0.1 1"/></material></visual>
+    <collision><origin xyz="0 0 0.01"/><geometry><box size="0.08 0.044 0.025"/></geometry></collision>
+    <xacro:inertia m="0.15" x="0.08" y="0.044" z="0.025"/>
+  </link>
+
+  <!-- 碰撞体用球：在弧形管壁上比圆柱接触稳定得多 -->
+  <xacro:macro name="wheel" params="name x y">
+    <link name="${name}_wheel">
+      <visual><origin rpy="${pi/2} 0 0"/><geometry><cylinder radius="${wr}" length="0.01"/></geometry>
+        <material name="black"><color rgba="0.1 0.1 0.1 1"/></material></visual>
+      <collision><geometry><sphere radius="${wr}"/></geometry></collision>
+      <xacro:inertia m="0.02" x="${2*wr}" y="0.01" z="${2*wr}"/>
+    </link>
+    <joint name="${name}_joint" type="continuous">
+      <parent link="base_link"/><child link="${name}_wheel"/>
+      <origin xyz="${x} ${y} 0"/><axis xyz="0 1 0"/>
+    </joint>
+    <gazebo reference="${name}_wheel">
+      <mu1>$(arg wheel_mu)</mu1><mu2>0.4</mu2><fdir1 value="1 0 0"/>
+    </gazebo>
+  </xacro:macro>
+  <xacro:wheel name="fl" x="0.025" y="0.033"/>
+  <xacro:wheel name="fr" x="0.025" y="-0.033"/>
+  <xacro:wheel name="rl" x="-0.025" y="0.033"/>
+  <xacro:wheel name="rr" x="-0.025" y="-0.033"/>
+
+  <!-- 仿 VL53L1X 的 ToF：一小束射线模拟视场角 -->
+  <xacro:macro name="tof" params="name yaw">
+    <link name="tof_${name}">
+      <visual><geometry><box size="0.004 0.008 0.006"/></geometry></visual>
+      <xacro:inertia m="0.002" x="0.004" y="0.008" z="0.006"/>
+    </link>
+    <joint name="tof_${name}_joint" type="fixed">
+      <parent link="base_link"/><child link="tof_${name}"/>
+      <origin xyz="0.043 0 0.027" rpy="0 0 ${yaw}"/>
+    </joint>
+    <gazebo reference="tof_${name}">
+      <sensor name="${name}" type="gpu_lidar">
+        <topic>tof/${name}</topic><update_rate>$(arg tof_rate)</update_rate>
+        <gz_frame_id>tof_${name}</gz_frame_id>
+        <lidar>
+          <scan><horizontal><samples>9</samples><min_angle>-0.12</min_angle>
+            <max_angle>0.12</max_angle></horizontal></scan>
+          <range><min>0.005</min><max>2.0</max></range>
+          <noise><type>gaussian</type><mean>0</mean><stddev>$(arg range_noise)</stddev></noise>
+        </lidar>
+        <always_on>true</always_on>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+  <xacro:if value="$(arg tof)">
+  <xacro:tof name="front" yaw="0"/>
+  <xacro:tof name="left" yaw="${pi/6}"/>
+  <xacro:tof name="right" yaw="${-pi/6}"/>
+  </xacro:if>
+
+
+  <xacro:if value="$(arg camera)">
+  <!-- 相机云台：绕竖直轴转动，用来在路口拍一圈 -->
+  <link name="cam_pan">
+    <visual><geometry><cylinder radius="0.006" length="0.01"/></geometry></visual>
+    <xacro:inertia m="0.005" x="0.01" y="0.01" z="0.01"/>
+  </link>
+  <joint name="cam_pan_joint" type="revolute">
+    <parent link="base_link"/><child link="cam_pan"/>
+    <origin xyz="0 0 0.058"/><axis xyz="0 0 1"/>
+    <limit lower="-100" upper="100" effort="1" velocity="3"/>
+    <dynamics damping="0.02"/>
+  </joint>
+  <link name="cam_link">
+    <visual><geometry><box size="0.01 0.012 0.012"/></geometry></visual>
+    <xacro:inertia m="0.003" x="0.01" y="0.012" z="0.012"/>
+  </link>
+  <joint name="cam_joint" type="fixed">
+    <parent link="cam_pan"/><child link="cam_link"/><origin xyz="0.0 0 0"/>
+  </joint>
+  <gazebo reference="cam_link">
+    <sensor name="camera" type="camera">
+      <topic>camera/image_raw</topic><update_rate>5</update_rate>
+      <gz_frame_id>cam_link</gz_frame_id><always_on>true</always_on>
+      <camera>
+        <horizontal_fov>1.5708</horizontal_fov>
+        <image><width>$(arg cam_size)</width><height>$(arg cam_size)</height><format>R8G8B8</format></image>
+        <clip><near>0.01</near><far>3.0</far></clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  </xacro:if>
+
+  <gazebo reference="base_link">
+    <sensor name="imu" type="imu"><topic>imu</topic><update_rate>50</update_rate>
+      <gz_frame_id>base_link</gz_frame_id><always_on>true</always_on></sensor>
+  </gazebo>
+
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>fl_joint</left_joint><left_joint>rl_joint</left_joint>
+      <right_joint>fr_joint</right_joint><right_joint>rr_joint</right_joint>
+      <wheel_separation>0.066</wheel_separation><wheel_radius>${wr}</wheel_radius>
+      <topic>cmd_vel</topic><odom_topic>odom</odom_topic>
+      <odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
+    <xacro:if value="$(arg camera)">
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>cam_pan_joint</joint_name><topic>cam_pan/cmd</topic>
+      <p_gain>0.5</p_gain><i_gain>0.0</i_gain><d_gain>0.0</d_gain>
+    </plugin>
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+      <topic>joint_states</topic><joint_name>cam_pan_joint</joint_name>
+    </plugin>
+    </xacro:if>
+    <!-- 真值位姿：只给评测节点用，控制器不许订阅 -->
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_topic>ground_truth</odom_topic><odom_frame>world</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame><dimensions>3</dimensions>
+    </plugin>
+  </gazebo>
+</robot>
