@@ -4,3 +4,11 @@ build/
 install/
 *.log
 *.pyc
+__pycache__/
+data*/
+*.avi
+*.mp4
+*.npy
+*.npz
+!osd_templates.npz
+*_unrolled.png

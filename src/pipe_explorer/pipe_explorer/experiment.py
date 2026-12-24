@@ -11,6 +11,7 @@ import numpy as np
 import rclpy
 
 from .camera_rig import CameraRig
+from .gz_compat import set_pose_command
 from .pipe_model import load_network
 
 
@@ -39,9 +40,7 @@ class Experiment(CameraRig):
     def teleport(self, x, y, yaw):
         req = (f'name: "pipe_bot" position {{x: {x} y: {y} z: 0.035}} '
                f'orientation {{x: 0 y: 0 z: {math.sin(yaw / 2)} w: {math.cos(yaw / 2)}}}')
-        subprocess.run(['gz', 'service', '-s', '/world/pipe_world/set_pose', '--reqtype', 'gz.msgs.Pose',
-                        '--reptype', 'gz.msgs.Boolean', '--timeout', '3000', '--req', req],
-                       capture_output=True)
+        subprocess.run(set_pose_command('pipe_world', req), capture_output=True)
 
     def run(self):
         os.makedirs(self.data_dir, exist_ok=True)

@@ -1,14 +1,16 @@
 # pipe_explorer
 
-树状管网中的小型机器人自主探索仿真（ROS 2 Jazzy + Gazebo Harmonic）。
+树状管网中的小型机器人自主探索仿真。支持 ROS 2 Humble + Gazebo Fortress 和 Jazzy + Harmonic。
 思路参考 Nguyen et al., 2022 (Frontiers in Robotics and AI, doi:10.3389/frobt.2022.997415)。
 
 ## 安装与运行
 
-    sudo apt install ros-jazzy-ros-gz ros-jazzy-xacro ros-jazzy-robot-state-publisher ros-jazzy-teleop-twist-keyboard \
+先 `source /opt/ros/humble/setup.bash`（Jazzy 则换成 jazzy），让 $ROS_DISTRO 有值。
+
+    sudo apt install ros-$ROS_DISTRO-ros-gz ros-$ROS_DISTRO-xacro ros-$ROS_DISTRO-robot-state-publisher ros-$ROS_DISTRO-teleop-twist-keyboard \
                      python3-numpy python3-scipy python3-skimage python3-pil python3-matplotlib
     mkdir -p ~/ws/src && cp -r pipe_explorer ~/ws/src/
-    cd ~/ws && source /opt/ros/jazzy/setup.bash
+    cd ~/ws && source /opt/ros/$ROS_DISTRO/setup.bash
     colcon build && source install/setup.bash
     ros2 launch pipe_explorer sim.launch.py                      # 多路口管网，带界面
     ros2 launch pipe_explorer sim.launch.py network:=tee headless:=true rtf:=0
@@ -27,6 +29,14 @@
 
 network (straight / tee / network / 自定义 json 路径), diameter, speed, headless, explore,
 range_noise, wheel_mu, pipe_mu, y_offset, yaw, timeout, rtf (0=不限速), log_dir, trial
+
+## 常见问题
+
+- 日志里出现 `Unable to create the rendering window`（虚拟机、无显卡或虚拟显示常见）：
+  `export PIPE_RENDER_ENGINE=ogre` 后重新运行。
+- Humble 上装的是 ros-humble-ros-gzharmonic 时：`export GZ_VERSION=harmonic`。
+- 仿真异常退出后再次运行结果奇怪：检查残留进程 `pgrep -af "ign gazebo|gz sim"`。
+- 无显示器的服务器上，Fortress 可能需要 `xvfb-run -a ros2 launch ...`。
 
 ## 项目 A：拓扑建图（参考 Li et al. 2023）
 

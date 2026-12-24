@@ -9,7 +9,9 @@ from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
+from pipe_explorer.gz_compat import convert
 from pipe_explorer.pipe_model import build, load_network
 
 
@@ -24,15 +26,18 @@ def setup(context):
                         float(arg('rtf')),
                         open_top=arg('open_top') == 'true')
     mapping, experiment = arg('mapping') == 'true', arg('experiment') == 'true'
-    urdf = xacro.process_file(
+    urdf = convert(xacro.process_file(
         os.path.join(pkg, 'urdf', 'robot.urdf.xacro'),
         mappings={'range_noise': arg('range_noise'), 'wheel_mu': arg('wheel_mu'),
                   'cam_size': arg('cam_size'),
                   'camera': 'true' if (mapping or experiment) else 'false',
-                  'tof': 'false' if experiment else 'true', 'tof_rate': arg('tof_rate')}).toxml()
+                  'tof': 'false' if experiment else 'true', 'tof_rate': arg('tof_rate')}).toxml())
+    with open(os.path.join(pkg, 'config', 'bridge.yaml')) as f:
+        bridge = f'/tmp/pipe_{os.getpid()}/bridge.yaml'
+        with open(bridge, 'w') as out:
+            out.write(convert(f.read()))
     start = load_network(network)['nodes']
     x, y = start[load_network(network)['start']]
-    mapping, experiment = arg('mapping') == 'true', arg('experiment') == 'true'
     headless = arg('headless') == 'true'
     gz_args = f'-r {"-s --headless-rendering " if headless else ""}{world}'
     sim_time = {'use_sim_time': True}
@@ -44,13 +49,13 @@ def setup(context):
             os.path.join(share('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
             launch_arguments={'gz_args': gz_args, 'on_exit_shutdown': 'true'}.items()),
         Node(package='robot_state_publisher', executable='robot_state_publisher',
-             parameters=[sim_time, {'robot_description': urdf}]),
+             parameters=[sim_time, {'robot_description': ParameterValue(urdf, value_type=str)}]),
         Node(package='ros_gz_sim', executable='create', output='screen', arguments=[
             '-world', 'pipe_world', '-name', 'pipe_bot', '-topic', 'robot_description',
             '-x', str(x + 0.12), '-y', str(y + float(arg('y_offset'))), '-z', '0.035',
             '-Y', arg('yaw')]),
         Node(package='ros_gz_bridge', executable='parameter_bridge', parameters=[
-            {'config_file': os.path.join(pkg, 'config', 'bridge.yaml')}]),
+            {'config_file': bridge}]),
     ]
     cam = {'crop_bottom': float(arg('crop_bottom')), 'highpass': float(arg('highpass')),
            'lowpass': float(arg('lowpass'))}

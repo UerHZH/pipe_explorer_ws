@@ -7,6 +7,8 @@ import struct
 import numpy as np
 from skimage.measure import marching_cubes
 
+from .gz_compat import convert
+
 
 def load_network(path):
     with open(path) as f:
@@ -134,7 +136,7 @@ WORLD = """<?xml version="1.0"?>
   <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
   <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
   <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
-    <render_engine>ogre2</render_engine></plugin>
+    <render_engine>{engine}</render_engine></plugin>
   <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
   <light type="directional" name="light_down"><cast_shadows>false</cast_shadows>
     <direction>-0.3 0.2 -1</direction><diffuse>0.8 0.8 0.8 1</diffuse></light>
@@ -168,7 +170,8 @@ def build(network, diameter, out_dir, mu=0.9, rtf=1.0, textured=True, open_top=F
         pbr = (f'<pbr><metal><albedo_map>file://{tex}</albedo_map>'
                '<roughness>1.0</roughness><metalness>0.0</metalness></metal></pbr>')
     with open(world, 'w') as f:
-        f.write(WORLD.format(stl=stl, visual=visual, pbr=pbr, mu=mu, rtf=rtf))
+        f.write(convert(WORLD.format(stl=stl, visual=visual, pbr=pbr, mu=mu, rtf=rtf,
+                                     engine=os.environ.get('PIPE_RENDER_ENGINE', 'ogre2'))))
     return world, stl, len(tri)
 
 
