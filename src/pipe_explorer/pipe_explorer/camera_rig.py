@@ -58,7 +58,11 @@ class CameraRig(Node):
             time.sleep(0.005)
         t_ok = self.now() + settle
         self.wait(settle)
-        while (self.img is None or self.img[0] < t_ok) and self.now() - t0 < timeout + 5 and rclpy.ok():
+        # 渲染比仿真时钟慢时（尤其 rtf:=0 刚启动时），按实际时间等新画面；绝不使用旧画面
+        wall = time.time()
+        while self.img is None or self.img[0] < t_ok:
+            if time.time() - wall > 90 or not rclpy.ok():
+                raise RuntimeError('90 秒内没有收到新的相机画面，检查相机话题和渲染引擎')
             time.sleep(0.005)
         return self.img[1].copy(), self.pan
 

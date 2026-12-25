@@ -180,7 +180,8 @@ class Mapper(CameraRig):
         mapped = {frozenset((self.node_gt.get(a), self.node_gt.get(b)))
                   for a, b, _ in self.map.graph()['edges']}
         # 只比较“已探索到的真值节点”之间的边
-        seen = set(self.node_gt.values()) - {None}
+        # 以真值记录的“实际到过哪些节点”为准；只看地图自己记的节点会漏掉被误匹配吞掉的节点
+        seen = {e['gt_node'] for e in self.events} - {None}
         expect = {e for e in true_edges if e <= seen}
         # 把途经的 2 度节点（拐角）也当节点，所以真值边直接比较即可
         summary = {'trial': self.trial, 'map_nodes': len(self.map.db), 'gt_nodes_visited': len(seen),
@@ -189,7 +190,8 @@ class Mapper(CameraRig):
                    'events_total': len(self.events),
                    'edges_missing': [sorted(x) for x in expect - mapped],
                    'edges_wrong': [sorted(x) for x in mapped - true_edges],
-                   'map_correct': len(self.map.db) == len(seen) and mapped == expect
+                   'map_correct': all(e['correct'] for e in self.events)
+                   and len(self.map.db) == len(seen) and mapped == expect
                    and len(set(self.node_gt.values())) == len(self.node_gt)}
         with open(os.path.join(self.out, f'{self.trial}_map.json'), 'w') as f:
             json.dump(summary, f, indent=1, default=str)
