@@ -28,6 +28,11 @@
   接头线上的特征只占约 10%，筛出的点多数仍是管壁，均值拟合圆很不稳定，
   参数稍有变化结果就大幅波动。后段数据已经看过多次，继续调参不能再算独立测试。
   Pipe2、Pipe3 尚未使用，可作为新的测试数据。
+- 改用小型卷积网络检测接头（`cnn.py`，本仓库的改进，不是论文方法）：
+  留出的接头上定位接头环接近全对（中位误差约 4 px），但**计数结果随训练随机种子波动很大**：
+  4 个种子的后段平均误差为 2.80、8.62、3.32、9.61 m（参数只在前 28 m 上选）。
+  仓库里的 `joint_cnn.pt` 是种子 0（最好的一个），不能代表稳定水平。计数环节需要改进，
+  Pipe2 尚未使用，留作独立测试。
 - 检查井分类器未实现：Pipe1 只有两个检查井，无法同时用于训练和测试。
 
 运行论文流程（SURF + 手工标注）:
@@ -36,3 +41,10 @@
     python3 label_joints.py Pipe1.avi rings_pipe1.json        # 仓库里已有标注，可跳过
     PYTHONPATH=$HOME/opencv_surf/build/lib/python3 python3 features.py Pipe1.avi s.npz 0 6290 --surf
     python3 bok.py s.npz --csv Ground_truth_distances.csv --rings rings_pipe1.json
+
+运行卷积网络版本:
+
+    python3 -m venv --system-site-packages ~/venv_pipe && source ~/venv_pipe/bin/activate
+    pip install torch --index-url https://download.pytorch.org/whl/cpu
+    python3 cnn.py train Pipe1.avi rings_pipe1.json
+    python3 cnn.py eval Pipe1.avi --csv Ground_truth_distances.csv
