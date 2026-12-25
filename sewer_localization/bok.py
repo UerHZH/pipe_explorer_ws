@@ -29,10 +29,19 @@ def load_features(paths):
     return pts, desc, count
 
 
-def train_keypoints(pts, desc, off, cfg, k):
-    idx = np.concatenate([np.arange(off[f], off[f + 1]) for f in cfg['train_frames']])
-    r = np.linalg.norm(pts[idx] - cfg['centre'], axis=1)
-    idx = idx[np.abs(r - cfg['ring_radius']) < 25]
+def train_keypoints(pts, desc, off, cfg, k, rings=None):
+    """rings: label_joints.py 的输出 {帧号: [cx, cy, r]}；给了就只取离标注圆 6 像素内的特征。"""
+    if rings:
+        picked = []
+        for f, (cx, cy, radius) in rings.items():
+            j = np.arange(off[int(f)], off[int(f) + 1])
+            d = np.linalg.norm(pts[j] - (cx, cy), axis=1)
+            picked.append(j[np.abs(d - radius) < 6])
+        idx = np.concatenate(picked)
+    else:
+        idx = np.concatenate([np.arange(off[f], off[f + 1]) for f in cfg['train_frames']])
+        r = np.linalg.norm(pts[idx] - cfg['centre'], axis=1)
+        idx = idx[np.abs(r - cfg['ring_radius']) < 25]
     cv2.setRNGSeed(0)
     idx = np.random.default_rng(0).choice(idx, min(5000, len(idx)), replace=False)
     return cv2.kmeans(desc[idx], k, None, (3, 50, 1e-4), 3, cv2.KMEANS_PP_CENTERS)[2]
@@ -70,6 +79,7 @@ def main():
     ap.add_argument('--config', default='pipe1_train.json')
     ap.add_argument('--spacing', type=float, default=2.55)
     ap.add_argument('--k', type=int, default=15)
+    ap.add_argument('--rings', help='label_joints.py 生成的标注文件（只用前 --split 米内的标注）')
     ap.add_argument('--split', type=float, default=28.0)
     ap.add_argument('--manholes', default='33.0,63.0', help='假设检查井检测完全正确时，纠偏用的已知位置(米)')
     a = ap.parse_args()
@@ -80,7 +90,11 @@ def main():
     n = min(len(truth), len(count))
     truth, off = truth[:n], off[:n + 1]
     split = int(np.searchsorted(truth, a.split))
-    C = train_keypoints(pts, desc, off, cfg, a.k)
+    rings = None
+    if a.rings:
+        rings = {f: v for f, v in json.load(open(a.rings)).items() if int(f) < split}
+        print(f'使用 {len(rings)} 个手工标注')
+    C = train_keypoints(pts, desc, off, cfg, a.k, rings)
     near = np.sqrt(np.maximum(2 - 2 * (desc @ C.T), 0)).min(1)
 
     results = []

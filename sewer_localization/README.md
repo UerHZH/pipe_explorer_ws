@@ -13,20 +13,22 @@
 - 展开图估计接头间距约 2.5 m（该估计用了距离信息，只用于分析和标注）。
 - `ring.py`（简单基线，不是论文方法）**目前不可用**：只用前 28 m 选参数时，
   后段平均误差约 7–14 m，而匀速基线全程约 2.7 m；对阈值也很敏感。
-- 论文的接头检测流程已实现（`features.py` + `bok.py`，SURF 换成 SIFT），**在 Pipe1 上没有复现成功**：
+- 论文的接头检测流程已实现（`features.py` + `bok.py`），用固定环带当正样本时**没有复现成功**。
+  参数只在前 28 m 上选：
 
-| 项目 | 结果 |
-|---|---|
-| 关键点距离区分“接头环带/普通管壁”的 AUC | 约 0.56（0.5 为随机） |
-| 按前 28 m 选参数后的测试段平均误差 | 61.9 m（检出 86 个接头，应约 22 个） |
-| 540 组参数中测试段最好的一组（看着答案挑的） | 3.43 m |
-| 匀速基线（全程） | 2.69 m |
+| 特征 | 后段平均误差 | 检出接头数（应约 22） |
+|---|---|---|
+| SIFT | 61.9 m | 86 |
+| SURF | 12.2 m | 29 |
+| 匀速基线（全程） | 2.7 m | |
 
-  可能原因（未逐一验证）：SIFT 代替 SURF；训练标注只是固定环带，不是逐张勾出的接头；
-  参数搜索范围与论文不同。这个结果不说明论文方法本身无效。
+  环带正样本里大部分特征并不在接头线上，所以此前测得的低区分度（AUC 0.52–0.57）
+  不能说明特征本身不行。下一步是用 `label_joints.py` 准确标出接头环再评测。
 - 检查井分类器未实现：Pipe1 只有两个检查井，无法同时用于训练和测试。
 
-运行论文流程:
+运行论文流程（SURF + 手工标注）:
 
-    python3 features.py Pipe1.avi f.npz 0 6290      # 约 10 分钟
-    python3 bok.py f.npz --csv Ground_truth_distances.csv
+    bash build_surf.sh                                        # 只需一次，约 10-30 分钟
+    python3 label_joints.py Pipe1.avi rings_pipe1.json        # 手工标注前 28 m 的接头环
+    PYTHONPATH=$HOME/opencv_surf/build/lib/python3 python3 features.py Pipe1.avi s.npz 0 6290 --surf
+    python3 bok.py s.npz --csv Ground_truth_distances.csv --rings rings_pipe1.json
