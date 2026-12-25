@@ -10,10 +10,10 @@ import numpy as np
 
 from prep import overlay_mask
 
-CENTRE = (355, 270)
+CENTRE = (329, 271)          # 由手工标注的接头环圆心中位数确定
 
 
-def roi_mask(shape, r_in=80, r_out=270):
+def roi_mask(shape, r_in=80, r_out=300):
     yy, xx = np.mgrid[:shape[0], :shape[1]]
     r = np.hypot(xx - CENTRE[0], yy - CENTRE[1])
     m = overlay_mask(shape)
