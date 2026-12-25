@@ -4,7 +4,7 @@
 用法: python3 label_joints.py Pipe1.avi rings_pipe1.json
       python3 label_joints.py Pipe2.avi rings_pipe2.json --start 0 --end 3000 --step 40
 操作: 左键沿“最清楚的那一圈接头”点 5 个以上的点 -> 自动拟合出圆
-      空格=保存并下一张   r=重点   n=这张没有接头，跳过   a/d=前后挪 5 帧   q=退出
+      空格=保存并下一张   e=切换增强/原图   r=重点   n=这张没有接头，跳过   a/d=前后挪 5 帧   q=退出
 不给 --start/--end 时，只在 Pipe1 训练段（前 28 m）的接头帧里抽取。
 """
 import argparse
@@ -42,7 +42,8 @@ def main():
     points = []
     cv2.namedWindow('label', cv2.WINDOW_NORMAL)
     cv2.setMouseCallback('label', lambda e, x, y, *_: points.append((x, y)) if e == cv2.EVENT_LBUTTONDOWN else None)
-    i, shift = 0, 0
+    i, shift, enhance = 0, 0, True
+    clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
     while i < len(frames):
         f = max(0, frames[i] + shift)
         if shift == 0 and str(f) in rings:        # 已标过的跳过，支持中途退出后继续
@@ -53,8 +54,9 @@ def main():
         if not ok:
             break
         points.clear()
+        sharp = cv2.cvtColor(clahe.apply(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)), cv2.COLOR_GRAY2BGR)
         while True:
-            view = img.copy()
+            view = (sharp if enhance else img).copy()
             for p in points:
                 cv2.circle(view, p, 3, (0, 255, 0), -1)
             circle = fit_circle(points) if len(points) >= 5 else None
@@ -69,6 +71,8 @@ def main():
                     json.dump(rings, out)
                 i, shift = i + 1, 0
                 break
+            if key == ord('e'):
+                enhance = not enhance
             if key == ord('r'):
                 points.clear()
             if key == ord('n'):

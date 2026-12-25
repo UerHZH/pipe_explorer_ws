@@ -94,6 +94,8 @@ def main():
     if a.rings:
         rings = {f: v for f, v in json.load(open(a.rings)).items() if int(f) < split}
         print(f'使用 {len(rings)} 个手工标注')
+        v = np.median(np.array(list(rings.values())), axis=0)      # 预期圆心和半径取标注的中位数
+        cfg['centre'], cfg['ring_radius'] = [float(v[0]), float(v[1])], float(v[2])
     C = train_keypoints(pts, desc, off, cfg, a.k, rings)
     near = np.sqrt(np.maximum(2 - 2 * (desc @ C.T), 0)).min(1)
 
