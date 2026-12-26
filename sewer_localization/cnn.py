@@ -209,6 +209,66 @@ def count(P, r_star, on, off, min_gap):
     return joints
 
 
+def count_tracks(P, thr, max_gap, travel, min_gap, back=15.0, jump=30.0):
+    """跟踪圆环：同一个环半径随靠近而增大，累计扩张超过 travel 像素才记一个接头（停车不会重复计数）。"""
+    active, joints = [], []
+    for f, row in enumerate(P):
+        peaks = [i for i in np.flatnonzero(row >= thr) if row[i] == row[max(0, i - 4):i + 5].max()]
+        active = [t for t in active if f - t['last'] <= max_gap]
+        for r in RADII[peaks]:
+            near = [t for t in active if -back <= r - t['r'] <= jump and t['last'] < f]
+            if near:
+                t = min(near, key=lambda t: abs(r - t['r']))
+                t.update(r=r, last=f, lo=min(t['lo'], r), hi=max(t['hi'], r))
+            else:
+                t = {'r': r, 'last': f, 'lo': r, 'hi': r, 'done': False}
+                active.append(t)
+            if not t['done'] and t['hi'] - t['lo'] >= travel:
+                t['done'] = True
+                if not joints or f - joints[-1] >= min_gap:
+                    joints.append(f)
+    return joints
+
+
+def estimate_centre(video, every=100):
+    """不用真值的圆心估计：抽帧取中值图，取画面中央区域里最暗 2% 像素的重心（消失点）。
+
+    适用于中心发黑的管道（如 Pipe2）。Pipe1 中心有强反光，用手工标注得到的默认圆心。
+    """
+    frames = [g for i, g in read_frames(video) if i % every == 0]
+    med = cv2.GaussianBlur(np.median(np.array(frames), axis=0).astype(np.float32), (0, 0), 6)
+    h, w = med.shape
+    box = np.zeros(med.shape, bool)
+    box[h // 4: 3 * h // 4 + 40, w // 4: 3 * w // 4] = True
+    box &= overlay_mask(med.shape) > 0
+    ys, xs = np.nonzero(box & (med <= np.quantile(med[box], 0.02)))
+    return float(xs.mean()), float(ys.mean())
+
+
+def run_frozen(a):
+    """用冻结好的模型和计数参数处理一段没训练过的视频。"""
+    truth = load_gt(a.csv)[a.pipe]
+    centre = estimate_centre(a.video) if a.centre == 'auto' else CENTRE
+    print(f'圆心 ({centre[0]:.0f}, {centre[1]:.0f})')
+    par = json.load(open('count_params.json'))
+    polar = np.array([unwrap(g, centre) for i, g in read_frames(a.video) if i < len(truth)], np.uint8)
+    n = len(polar)
+    truth = truth[:n]
+    probs = []
+    for seed in range(5):
+        net = RingNet()
+        net.load_state_dict(torch.load(f's{seed}.pt', weights_only=True))
+        net.eval()
+        with torch.no_grad():
+            probs.append(torch.cat([torch.sigmoid(net(normalise(torch.tensor(polar[i:i + 128], dtype=torch.float32))))
+                                    for i in range(0, n, 128)]).numpy())
+    np.savez(a.pipe + '_frozen.npz', probs=np.array(probs), centre=centre)
+    for name, P in [*((f'种子{i}', p) for i, p in enumerate(probs)), ('集成', np.mean(probs, 0))]:
+        joints = count_tracks(P, **par)
+        frames = ','.join(map(str, joints))
+        print(f'{name}: 检出 {len(joints)} 个接头；帧号 {frames}')
+
+
 def run_eval(a):
     truth = load_gt(a.csv)[a.pipe]
     P = predict(a.video, a.model, limit=len(truth))
@@ -240,7 +300,8 @@ def run_eval(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['train', 'eval'])
+    ap.add_argument('mode', choices=['train', 'eval', 'frozen'])
+    ap.add_argument('--centre', default='default', help="'auto' = 从视频估计圆心")
     ap.add_argument('video')
     ap.add_argument('rings', nargs='?')
     ap.add_argument('--model', default='joint_cnn.pt')
@@ -251,7 +312,7 @@ def main():
     ap.add_argument('--spacing', type=float, default=2.56)
     ap.add_argument('--manholes', default='33.0,63.0')
     a = ap.parse_args()
-    train(a) if a.mode == 'train' else run_eval(a)
+    {'train': train, 'eval': run_eval, 'frozen': run_frozen}[a.mode](a)
 
 
 if __name__ == '__main__':
