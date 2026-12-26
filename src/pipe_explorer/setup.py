@@ -15,6 +15,7 @@ setup(
         'monitor = pipe_explorer.monitor:main',
         'mapper = pipe_explorer.mapper:main',
         'junction_experiment = pipe_explorer.experiment:main',
+        'record = pipe_explorer.record:main',
         'generate_pipe = pipe_explorer.pipe_model:main',
     ]},
 )

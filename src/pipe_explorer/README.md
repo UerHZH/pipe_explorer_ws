@@ -30,6 +30,28 @@
 network (straight / tee / network / 自定义 json 路径), diameter, speed, headless, explore,
 range_noise, wheel_mu, pipe_mu, y_offset, yaw, timeout, rtf (0=不限速), log_dir, trial
 
+## 实验 C：管道里的激光里程计退化
+
+600 mm 直管、16 线 3D 雷达、匀速直行 5 m，离线比较 KISS-ICP、GenZ-ICP 和轮式里程计。
+
+    pip install kiss-icp genz-icp          # Ubuntu 24.04 需在虚拟环境里装
+    ros2 launch pipe_explorer lidar.launch.py scene:=smooth out:=data_l/smooth.npz headless:=true rtf:=0
+    # scene: smooth / joints (每 1 m 一道 3x1 cm 凹槽) / bumps (稀疏小凸起) / rich (大而密的凸起)
+    python3 src/pipe_explorer/scripts/eval_odometry.py data_l/*.npz
+
+首次结果（体素 0.05 m，雷达噪声 1 cm，Humble + ogre 渲染，各录 1 次），5 m 行程的估计值:
+
+| 场景 | KISS-ICP | GenZ-ICP |
+|---|---|---|
+| smooth | 0.00 m | 0.00 m |
+| joints | 0.3 m | 0.8–1.5 m（两次评测不同） |
+| bumps | 0.00 m | 0.00 m |
+| rich | 0.23 m | 4.99 m |
+
+- rich 场景里 GenZ-ICP 对体素敏感：0.03 / 0.05 / 0.1 m 时漂移 7% / 0.4% / 158%。
+- 仿真里轮子几乎不打滑（轮式漂移约 1%），不代表实物。
+- 16 线雷达在光滑壁面上的扫描线图案随车移动，ICP 容易对齐图案本身而估成“没动”（推测，未单独验证）。
+
 ## 常见问题
 
 - 日志里出现 `Unable to create the rendering window`（虚拟机、无显卡或虚拟显示常见）：

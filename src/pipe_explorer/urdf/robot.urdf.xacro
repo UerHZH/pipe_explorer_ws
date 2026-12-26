@@ -6,6 +6,8 @@
   <xacro:arg name="camera" default="true"/>
   <xacro:arg name="tof" default="true"/>
   <xacro:arg name="tof_rate" default="20"/>
+  <xacro:arg name="lidar3d" default="false"/>
+  <xacro:arg name="lidar_noise" default="0.01"/>
   <xacro:property name="wr" value="0.018"/>
 
   <xacro:macro name="inertia" params="m x y z">
@@ -102,6 +104,31 @@
         <image><width>$(arg cam_size)</width><height>$(arg cam_size)</height><format>R8G8B8</format></image>
         <clip><near>0.01</near><far>3.0</far></clip>
       </camera>
+    </sensor>
+  </gazebo>
+  </xacro:if>
+
+  <!-- 16 线 3D 激光雷达（仿 VLP-16 的线束分布；近距量程按理想传感器处理） -->
+  <xacro:if value="$(arg lidar3d)">
+  <link name="lidar">
+    <visual><geometry><cylinder radius="0.02" length="0.03"/></geometry></visual>
+    <xacro:inertia m="0.05" x="0.04" y="0.04" z="0.03"/>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar"/><origin xyz="0 0 0.05"/>
+  </joint>
+  <gazebo reference="lidar">
+    <sensor name="lidar3d" type="gpu_lidar">
+      <topic>lidar</topic><update_rate>10</update_rate>
+      <gz_frame_id>lidar</gz_frame_id><always_on>true</always_on>
+      <lidar>
+        <scan>
+          <horizontal><samples>360</samples><min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle></horizontal>
+          <vertical><samples>16</samples><min_angle>-0.2618</min_angle><max_angle>0.2618</max_angle></vertical>
+        </scan>
+        <range><min>0.05</min><max>5.0</max></range>
+        <noise><type>gaussian</type><mean>0</mean><stddev>$(arg lidar_noise)</stddev></noise>
+      </lidar>
     </sensor>
   </gazebo>
   </xacro:if>
